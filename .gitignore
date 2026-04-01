@@ -27,3 +27,6 @@ barrier
 *.pcap
 TAGS
 
+.vscode/settings.json
+.gitignore
+.codex
