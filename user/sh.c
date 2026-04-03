@@ -13,15 +13,16 @@
 
 #define MAXARGS 10
 
+
 struct cmd {
   int type;
-};
+}; // cmd 代表一个命令，包含一个类型字段 type，用于区分不同类型的命令。
 
 struct execcmd {
   int type;
   char *argv[MAXARGS];
   char *eargv[MAXARGS];
-};
+}; 
 
 struct redircmd {
   int type;
@@ -49,24 +50,27 @@ struct backcmd {
   struct cmd *cmd;
 };
 
-int fork1(void);  // Fork but panics on failure.
-void panic(char*);
-struct cmd *parsecmd(char*);
-void runcmd(struct cmd*) __attribute__((noreturn));
+int fork1(void);  // 创建一个新的进程，如果 fork 调用失败，则调用 panic 函数终止程序。
+void panic(char*); // 输出错误信息并终止程序。
+struct cmd *parsecmd(char*); // 解析用户输入的命令行字符串，返回一个指向 cmd 结构体的指针，表示解析后的命令。
+void runcmd(struct cmd*) __attribute__((noreturn)); // 执行解析后的命令，永远不会返回。
 
-// Execute cmd.  Never returns.
+
 void
 runcmd(struct cmd *cmd)
 {
   int p[2];
-  struct backcmd *bcmd;
-  struct execcmd *ecmd;
+  struct backcmd *bcmd; 
+  
+  struct execcmd *ecmd; 
+  
   struct listcmd *lcmd;
+  
   struct pipecmd *pcmd;
+
   struct redircmd *rcmd;
 
-  if(cmd == 0)
-    exit(1);
+  if(cmd == 0) exit(1);
 
   switch(cmd->type){
   default:
@@ -74,8 +78,7 @@ runcmd(struct cmd *cmd)
 
   case EXEC:
     ecmd = (struct execcmd*)cmd;
-    if(ecmd->argv[0] == 0)
-      exit(1);
+    if(ecmd->argv[0] == 0) exit(1);
     exec(ecmd->argv[0], ecmd->argv);
     fprintf(2, "exec %s failed\n", ecmd->argv[0]);
     break;
@@ -148,7 +151,7 @@ main(void)
   static char buf[100];
   int fd;
 
-  // Ensure that three file descriptors are open.
+  // 确保控制台设备被打开，并且是文件描述符 0、1、2（标准输入、输出、错误）
   while((fd = open("console", O_RDWR)) >= 0){
     if(fd >= 3){
       close(fd);
@@ -156,22 +159,25 @@ main(void)
     }
   }
 
-  // Read and run input commands.
-  while(getcmd(buf, sizeof(buf)) >= 0){
-    char *cmd = buf;
-    while (*cmd == ' ' || *cmd == '\t')
-      cmd++;
-    if (*cmd == '\n') // is a blank command
-      continue;
+  // 读取用户输入的命令行，并解析执行。
+  while(getcmd(buf, sizeof(buf)) >= 0){ 
+    char *cmd = buf; // cmd 指向用户输入的命令行字符串
+    while (*cmd == ' ' || *cmd == '\t') cmd++; 
+    // 跳过命令行开头的空格和制表符，直到找到第一个非空字符为止。
+    if (*cmd == '\n') continue; 
+    // 如果命令行只有空格或制表符或直接按下 Enter 键，那么 cmd 将指向一个换行符 '\n'
+    // 此时继续下一次循环，等待用户输入新的命令行。
     if(cmd[0] == 'c' && cmd[1] == 'd' && cmd[2] == ' '){
-      // Chdir must be called by the parent, not the child.
-      cmd[strlen(cmd)-1] = 0;  // chop \n
-      if(chdir(cmd+3) < 0)
-        fprintf(2, "cannot cd %s\n", cmd+3);
-    } else {
-      if(fork1() == 0)
-        runcmd(parsecmd(cmd));
-      wait(0);
+      // 处理 cd 命令，改变当前工作目录
+      // chdir 函数用于改变当前工作目录，参数 cmd+3 是指向 cd 命令后面路径字符串的指针
+      cmd[strlen(cmd)-1] = 0;  // 去掉末尾的换行符
+      if(chdir(cmd+3) < 0) fprintf(2, "cannot cd %s\n", cmd+3);
+    } 
+    else {
+      if(fork1() == 0) runcmd(parsecmd(cmd)); 
+      // parsecmd函数将cmd转换为一个cmd结构体，
+      // runcmd函数执行这个cmd结构体表示的命令
+      wait(0); // 父进程等待子进程执行完毕后继续下一次循环，等待用户输入新的命令行。
     }
   }
   exit(0);
@@ -180,6 +186,7 @@ main(void)
 void
 panic(char *s)
 {
+  // 输出错误信息并终止程序
   fprintf(2, "%s\n", s);
   exit(1);
 }
@@ -190,13 +197,12 @@ fork1(void)
   int pid;
 
   pid = fork();
-  if(pid == -1)
-    panic("fork");
+  if(pid == -1) panic("fork");
   return pid;
 }
 
 //PAGEBREAK!
-// Constructors
+// Constructors 结构体初始化
 
 struct cmd*
 execcmd(void)
@@ -263,35 +269,40 @@ backcmd(struct cmd *subcmd)
   return (struct cmd*)cmd;
 }
 //PAGEBREAK!
-// Parsing
+// Parsing 分析输入，转化为cmd结构体
 
 char whitespace[] = " \t\r\n\v";
 char symbols[] = "<|>&;()";
 
+
 int
 gettoken(char **ps, char *es, char **q, char **eq)
 {
+  // gettoken函数将字符串拆成拆成token并返回 token 的类型
+  // ps指向当前扫描位置
+  // es指向输入字符串的结束位置
+  // q和eq分别指向token的起始位置和结束位置
   char *s;
   int ret;
 
   s = *ps;
-  while(s < es && strchr(whitespace, *s))
-    s++;
-  if(q)
-    *q = s;
+  while(s < es && strchr(whitespace, *s)) s++; // 跳过空白字符
+  if(q) *q = s;
   ret = *s;
   switch(*s){
-  case 0:
-    break;
+  case 0: break;
   case '|':
-  case '(':
+  case '(': 
   case ')':
   case ';':
   case '&':
-  case '<':
-    s++;
+  case '<': 
+    s++; 
     break;
+    // 如果当前字符是非'>'的特殊字符，则将 ret 设置为该字符，并将移动s，准备扫描下一个字符。
   case '>':
+  // 如果当前字符是 '>'，则将 ret 设置为 '>'，并检查下一个字符是否也是 '>'
+  // 如果是，则将 ret 设置为 '+'，表示追加重定向。
     s++;
     if(*s == '>'){
       ret = '+';
@@ -299,30 +310,29 @@ gettoken(char **ps, char *es, char **q, char **eq)
     }
     break;
   default:
+  // 如果当前字符既不是空白字符，也不是特殊字符，则将 ret 设置为 'a'，表示这是一个普通的 token。
     ret = 'a';
-    while(s < es && !strchr(whitespace, *s) && !strchr(symbols, *s))
-      s++;
+    while(s < es && !strchr(whitespace, *s) && !strchr(symbols, *s)) s++; 
+    // 直接跳到下一个空白字符或特殊字符的位置，准备扫描下一个 token。
     break;
   }
-  if(eq)
-    *eq = s;
-
-  while(s < es && strchr(whitespace, *s))
-    s++;
+  if(eq) *eq = s;
+  while(s < es && strchr(whitespace, *s)) s++;
   *ps = s;
   return ret;
+  // q和eq分别指向token的起始位置和结束位置，*ps被更新为下一个扫描位置，函数返回 token 的类型。
 }
 
 int
 peek(char **ps, char *es, char *toks)
 {
+  // “偷偷向后看一个token”，不移动扫描位置
   char *s;
-
   s = *ps;
-  while(s < es && strchr(whitespace, *s))
-    s++;
-  *ps = s;
-  return *s && strchr(toks, *s);
+  while(s < es && strchr(whitespace, *s)) s++; 
+  *ps = s; 
+  return *s && strchr(toks, *s); 
+  // 如果当前字符非空且在 toks 字符串中，则返回非零值，否则返回 0。
 }
 
 struct cmd *parseline(char**, char*);
@@ -353,11 +363,14 @@ parseline(char **ps, char *es)
   struct cmd *cmd;
 
   cmd = parsepipe(ps, es);
+  // 优先级最低的是顺序执行和后台执行，先调用 parsepipe 解析优先级更高的管道命令
   while(peek(ps, es, "&")){
+    // 后台执行
     gettoken(ps, es, 0, 0);
     cmd = backcmd(cmd);
   }
   if(peek(ps, es, ";")){
+    // 顺序执行
     gettoken(ps, es, 0, 0);
     cmd = listcmd(cmd, parseline(ps, es));
   }
@@ -368,11 +381,13 @@ struct cmd*
 parsepipe(char **ps, char *es)
 {
   struct cmd *cmd;
-
   cmd = parseexec(ps, es);
-  if(peek(ps, es, "|")){
+  // 先解析左侧的命令
+  if(peek(ps, es, "|")) {
+    // 若存在管道符，则继续解析右侧的命令
+    // 递归调用 parsepipe 解析管道命令，构建一个 pipecmd 结构体，将左侧命令和右侧命令连接起来。
     gettoken(ps, es, 0, 0);
-    cmd = pipecmd(cmd, parsepipe(ps, es));
+    cmd = pipecmd(cmd, parsepipe(ps, es)); 
   }
   return cmd;
 }
@@ -419,31 +434,29 @@ parseblock(char **ps, char *es)
 }
 
 struct cmd*
-parseexec(char **ps, char *es)
+parseexec(char **ps, char *es) // 解析一个基本命令
 {
   char *q, *eq;
   int tok, argc;
   struct execcmd *cmd;
   struct cmd *ret;
 
-  if(peek(ps, es, "("))
-    return parseblock(ps, es);
+  if(peek(ps, es, "(")) return parseblock(ps, es); 
+  // 优先级最高的括号命令
 
   ret = execcmd();
   cmd = (struct execcmd*)ret;
 
   argc = 0;
-  ret = parseredirs(ret, ps, es);
+  ret = parseredirs(ret, ps, es); // 解析重定向命令，处理完重定向后，继续解析普通命令和参数
+
   while(!peek(ps, es, "|)&;")){
-    if((tok=gettoken(ps, es, &q, &eq)) == 0)
-      break;
-    if(tok != 'a')
-      panic("syntax");
+    if((tok=gettoken(ps, es, &q, &eq)) == 0) break;
+    if(tok != 'a') panic("syntax");
     cmd->argv[argc] = q;
     cmd->eargv[argc] = eq;
     argc++;
-    if(argc >= MAXARGS)
-      panic("too many args");
+    if(argc >= MAXARGS) panic("too many args");
     ret = parseredirs(ret, ps, es);
   }
   cmd->argv[argc] = 0;
@@ -455,6 +468,7 @@ parseexec(char **ps, char *es)
 struct cmd*
 nulterminate(struct cmd *cmd)
 {
+  // 将 cmd 结构体中的所有字符串都以 '\0' 结尾，方便后续处理
   int i;
   struct backcmd *bcmd;
   struct execcmd *ecmd;
@@ -462,8 +476,7 @@ nulterminate(struct cmd *cmd)
   struct pipecmd *pcmd;
   struct redircmd *rcmd;
 
-  if(cmd == 0)
-    return 0;
+  if(cmd == 0) return 0;
 
   switch(cmd->type){
   case EXEC:

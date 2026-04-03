@@ -5,12 +5,16 @@
 #include "kernel/fcntl.h"
 #include "kernel/param.h" 
 
+int match(char*, char*);
+int matchhere(char*, char*);
+int matchstar(int, char*, char*);
+
 
 void find(char* path, char* target, char* cmd[]) 
 {
     int fd;
     char* p;
-    char buf[512];
+    char buf[1024];
     struct dirent de;
     struct stat st;
 
@@ -42,19 +46,40 @@ void find(char* path, char* target, char* cmd[])
     *p++ = '/';
 
     while (read(fd, &de, sizeof(de)) == sizeof(de)) {
-        if (de.inum == 0) continue;
-        memmove(p, de.name, DIRSIZ);
-        p[DIRSIZ] = '\0';
+        if (de.inum == 0) continue; // 跳过空文件夹
+        memmove(p, de.name, DIRSIZ); // 将文件名复制到buf中路径的末尾
+        p[DIRSIZ] = '\0'; // 将buf和p设置为普通字符串
 
-        if (strcmp(p, ".") == 0 || strcmp(p, "..") == 0) continue;
+        if (strcmp(p, ".") == 0 || strcmp(p, "..") == 0) continue; // 跳过当前目录和父目录
 
-        if (stat(buf, &st) < 0) {
+        if (stat(buf, &st) < 0) { // 获取文件状态信息
             fprintf(2, "find: cannot stat %s\n", buf);
             continue;
         }
 
+        // 此时p指向当前文件的名字，buf指向当前文件的完整路径，均为普通字符串
+
+        /* 一般匹配
         if (strcmp(p, target) == 0 && cmd == 0) fprintf(1, "%s\n", buf);
         else if (strcmp(p, target) == 0 && cmd != 0) {
+            char* nargv[MAXARG];
+            int i = 0;
+            for (; cmd[i] != 0; i++) nargv[i] = cmd[i];
+            nargv[i] = buf;
+            nargv[i + 1] = 0;
+            if (fork() == 0) {
+                exec(nargv[0], nargv);
+                fprintf(2, "find: exec %s failed\n", cmd[0]);
+                exit(1);
+            }
+            wait(0); 
+        }
+        */
+
+        // 正则表达式匹配
+        int m = match(target, p);
+        if (m && cmd == 0) fprintf(1, "%s\n", buf);
+        else if (m && cmd != 0) {
             char* nargv[MAXARG];
             int i = 0;
             for (; cmd[i] != 0; i++) nargv[i] = cmd[i];
@@ -98,4 +123,32 @@ int main(int argc, char *argv[])
         }
     }
     exit(0);
+}
+
+int match(char* pattern, char* text)
+{
+    if (pattern[0] == '^') return matchhere(pattern + 1, text);
+    do {
+        if (matchhere(pattern, text)) return 1;
+    } while (*text++ != '\0');
+    return 0;
+}
+
+
+int matchhere(char* pattern, char* text)
+{
+    if (pattern[0] == '\0') return 1;
+    if (pattern[1] == '*') return matchstar(pattern[0], pattern + 2, text);
+    if (pattern[0] == '$' && pattern[1] == '\0') return *text == '\0';
+    if (*text != '\0' && (pattern[0] == '.' || pattern[0] == *text)) return matchhere(pattern + 1, text + 1);
+    return 0; 
+}
+
+
+int matchstar(int c, char* pattern, char* text)
+{
+    do {
+        if (matchhere(pattern, text)) return 1;
+    } while (*text != '\0' && (*text++ == c || c == '.'));
+    return 0;
 }
